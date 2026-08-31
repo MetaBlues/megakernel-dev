@@ -1,0 +1,4 @@
+interface:
+  display_name: "MOK 开发与性能分析"
+  short_description: "指导 whole-model megakernel 的设计、trace 与性能归因"
+  default_prompt: "Use $mok-development to 指导这个 whole-model megakernel 的设计或性能诊断，并给出可复查的 trace 证据链。"
