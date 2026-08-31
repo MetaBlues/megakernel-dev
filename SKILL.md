@@ -1,11 +1,11 @@
 ---
-name: mok-development
-description: 设计、实现、调试和优化 GPU/LLM whole-model megakernel（MOK）或 persistent-kernel runtime。适用于模型级融合、SM task graph、设备端调度、warp-role 流水、内部 trace、PM/PC/SASS 归因和 shadow kernel 验证；不用于操作系统 monolithic kernel，也不替代普通单算子 CUDA 调优。
+name: megakernel-dev
+description: 设计、实现、调试和优化 GPU/LLM whole-model megakernel 或 persistent-kernel runtime。适用于模型级融合、SM task graph、设备端调度、warp-role 流水、内部 trace、PM/PC/SASS 归因和 shadow kernel 验证；不用于操作系统 monolithic kernel，也不替代普通单算子 CUDA 调优。
 ---
 
-# MOK 开发指南
+# Megakernel 开发指南
 
-这里的 MOK 指 model-as-one-kernel 或 whole-model megakernel：一个常驻 GPU 的 kernel 承担模型的大部分计算、调度和同步。项目若对 MOK 有不同定义，先采用项目定义，并在分析记录中写清边界。
+这里的 megakernel 指 model-as-one-kernel 或 whole-model megakernel：一个常驻 GPU 的 kernel 承担模型的大部分计算、调度和同步。项目若对 megakernel 有不同定义，先采用项目定义，并在分析记录中写清边界。
 
 ## 工作准则
 
@@ -41,7 +41,7 @@ correctness tolerance:
 
 ## 按任务读取参考文档
 
-- 规划新 MOK、拆 task、选择调度器、设计内存和同步时，读 [references/development-playbook.md](references/development-playbook.md)。
+- 规划新 megakernel、拆 task、选择调度器、设计内存和同步时，读 [references/development-playbook.md](references/development-playbook.md)。
 - 添加或审阅设备端 trace 时，必须读 [references/trace-spec.md](references/trace-spec.md)。
 - 已有 trace、Nsight/CUPTI 数据或性能回归需要归因时，读 [references/analysis-playbook.md](references/analysis-playbook.md)。
 - 需要理解论文路线、查实现样例或核对工具语义时，读 [references/resource-map.md](references/resource-map.md)。只加载与当前问题有关的小节。
@@ -55,7 +55,7 @@ correctness tolerance:
 内部观测分两种实现：
 
 - 固定路径、每个 writer 只执行一次的单算子，可用 `[iteration][writer][phase_slot]` 稠密 timing row。它适合快速拆分 preload、load、MMA、publish、wait 和 top-k。
-- 动态调度、循环执行、work stealing 或 task 会重复出现的 MOK，使用带 `task_id`、实际 executor、stage、occurrence、flow 和本地 sequence 的语义事件流。固定 slot 会覆盖重复事件，不能承担这类分析。
+- 动态调度、循环执行、work stealing 或 task 会重复出现的 megakernel，使用带 `task_id`、实际 executor、stage、occurrence、flow 和本地 sequence 的语义事件流。固定 slot 会覆盖重复事件，不能承担这类分析。
 
 稠密 timing row 的聚合必须保留原意。`max(end)-max(begin)` 只表示完成前沿推进量，不是任一 writer 的阶段耗时。阶段分析至少同时给出逐 writer duration、入口/出口 spread、stage envelope 和参与者数量，详见 trace spec。
 

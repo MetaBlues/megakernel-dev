@@ -45,7 +45,7 @@
 
 读 TK 时，不只抄 tile API。把每个异步阶段写成显式状态：buffer 由谁拥有、何时写完、何时可读、何时回收。
 
-## 4. 跟一遍从普通 kernel 到 MOK 的工程路径
+## 4. 跟一遍从普通 kernel 到 megakernel 的工程路径
 
 ### Grokking Megakernels
 

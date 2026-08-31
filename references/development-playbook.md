@@ -1,4 +1,4 @@
-# MOK 开发闭环
+# Megakernel 开发闭环
 
 这份文档用于架构设计、实现计划和代码审阅。它不假设特定模型或 GPU。凡是与架构有关的数字，都应从目标设备和真实 workload 获取。
 
@@ -109,7 +109,7 @@ FREE(g) -> WRITING(g) -> READY(g) -> READING(g) -> FREE(g+1)
 
 ### 第一步：可拆分 reference
 
-保留算子级实现和中间 tensor 检查。reference 可以慢，但输入布局和数值语义必须与 MOK 一致。为每种 task 保留独立 harness，它以后就是 shadow kernel。
+保留算子级实现和中间 tensor 检查。reference 可以慢，但输入布局和数值语义必须与 megakernel 一致。为每种 task 保留独立 harness，它以后就是 shadow kernel。
 
 ### 第二步：最短正确路径
 

@@ -1,4 +1,4 @@
-# MOK 设备端 trace 规范
+# Megakernel 设备端 trace 规范
 
 本规范解决一个具体问题：megakernel 只表现为一条很长的 GPU activity，怎样在不过度扰动执行的前提下，还原内部 task、角色、流水 stage 和同步关系。
 
@@ -57,14 +57,26 @@ task_id -> {iteration, layer, op_kind, tile_m, tile_n, tile_k,
 
 ### 2.2 `writer_id`
 
-`writer_id` 标识唯一 trace 写入者，例如：
+`writer_id` 在一份 trace 中标识唯一的实际写入者。不要把可在不同 SM/CTA 上重复出现的 role 枚举直接当作 `writer_id`；固定分片按这个 ID 寻址，ID 碰撞会让多个 writer 并发覆盖同一 slice。
+
+推荐由 host/compiler 为每个实际 writer 分配 `[0, writer_count)` 内的稠密 ID，并保存一一对应的离线映射：
 
 ```text
-writer_id = device × writers_per_device
-          + logical_worker_or_role
+writer_id -> {device, executor_kind, executor_id,
+              sm_id/cta_id, local_role_id}
 ```
 
-离线映射表记录 writer 对应的 SM/CTA/warp-role。任务可能迁移或 work stealing 时，事件仍要携带实际 `sm_id` 或 executor metadata。
+需要用公式生成时，必须同时编码 executor 和 executor 内的 role：
+
+```text
+local_writer_id = executor_id × writers_per_executor + local_role_id
+writer_id       = device_base[device] + local_writer_id
+device_base[d]  = sum(writers_on_device[k]), k < d
+```
+
+这里要求 `executor_id` 在 device 内唯一，`local_role_id` 在 executor 内唯一，且 `writers_per_executor` 是不会造成区间重叠的上界。writer 数量或角色布局不规则时，使用 host 分配的稠密 ID，不要勉强套公式。
+
+离线映射表必须覆盖全部 `[0, writer_count)`，而且同一 ID 只能对应一个实际 writer。任务可能迁移或发生 work stealing 时，事件仍要携带执行当时的 `sm_id` 或 executor metadata，不能只依赖 writer 的静态映射。
 
 ### 2.3 `flow_id`
 
@@ -145,7 +157,7 @@ barrier 必须记录 arrive 和 release，不能只记一个时间点。`max(arr
 
 ### 3.6 通信
 
-多 GPU/多 die MOK 可以增加：
+多 GPU/多 die megakernel 可以增加：
 
 ```text
 COMM_POST
@@ -185,7 +197,7 @@ if (timestamps == nullptr) {
 }
 ```
 
-这是 level 1 的阶段探针，不是通用 MOK 事件格式。只要一个 task 或 stage 可能重复出现，就改用语义事件记录。
+这是 level 1 的阶段探针，不是通用 megakernel 事件格式。只要一个 task 或 stage 可能重复出现，就改用语义事件记录。
 
 ### 4.2 语义事件记录
 
@@ -298,7 +310,7 @@ __device__ __forceinline__ uint64_t read_global_timer_raw() {
 |---|---|---|
 | 0 | 代码编译期移除 | release 性能 |
 | 1 | kernel/iteration/task start-end；固定路径可用稠密 timing row | 低开销总览和单算子拆段 |
-| 2 | 带 task/executor/stage/occurrence 的 queue、pipeline、barrier、buffer 事件 | 常规 MOK 归因 |
+| 2 | 带 task/executor/stage/occurrence 的 queue、pipeline、barrier、buffer 事件 | 常规 megakernel 归因 |
 | 3 | load/use/store 边界、retry、fence、thread sample | 定向诊断 |
 
 过滤维度包括：iteration/token、layer/op、task range、SM/worker、role、event class、每 N 次 occurrence。先用 level 1 找问题窗口，再定向打开 level 2/3。
@@ -338,6 +350,7 @@ release build 检查 SASS 或至少检查编译产物，确认 trace 分支、bu
 
 解析器至少检查：
 
+- `writer_id < writer_count`，映射表覆盖全部 writer，且不存在两个实际 writer 共用同一 ID；
 - 每个 writer 的 timestamp/sequence 单调性；
 - begin/end 配对和合法嵌套；
 - task 状态只走合法转移；
@@ -400,7 +413,7 @@ release_skew = max(GRID_RELEASE) - min(GRID_RELEASE)
 
 使用 `cooperative_groups::this_grid().sync()` 前，必须满足 cooperative launch 和设备支持，计算实际寄存器、shared memory、block size 下的驻留上限，并证明所有参与 CTA 能同时驻留。所有参与 thread 都要到达同一个 barrier generation；block 级早退、条件分支或只让部分 block 参与都可能死锁。
 
-### 9.3 task 生命周期和 MOK 指标
+### 9.3 task 生命周期和 megakernel 指标
 
 设同一 task 的时间戳为：
 
@@ -487,7 +500,7 @@ layer 11 attn tile 3 compute
 
 ## 12. 最小验收
 
-一套可用的 MOK trace 至少满足：
+一套可用的 megakernel trace 至少满足：
 
 - 能还原任意一个采样 task 的 ready、start、end、publish；
 - 能区分 queue wait、pipeline wait 和 barrier wait；
